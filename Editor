@@ -1,151 +1,91 @@
--- StatEditorClient.lua
--- Put this LocalScript inside StarterGui (it will replicate to each client).
--- Only admins (as configured in the server script) will successfully apply changes.
+-- RayfieldModule.lua
+-- Minimal UI helper as a ModuleScript in StarterGui
 
-local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local player = Players.LocalPlayer
+local Ray = {}
 
-local REMOTE_NAME = "StatEditorRequest"
-local statEditorEvent = ReplicatedStorage:WaitForChild(REMOTE_NAME)
+-- Create a basic ScreenGui and simple helpers
+function Ray:CreateWindow(opts)
+    local screenGui = Instance.new("ScreenGui")
+    screenGui.Name = opts.Name or "RayfieldLite"
+    screenGui.ResetOnSpawn = false
+    screenGui.Parent = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
 
--- Simple GUI creation (scripted for portability). Replace or style as you like.
-local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "StatEditorGui"
-screenGui.ResetOnSpawn = false
-screenGui.Parent = player:WaitForChild("PlayerGui")
+    local windowFrame = Instance.new("Frame")
+    windowFrame.Name = "Window"
+    windowFrame.Size = UDim2.new(0, 360, 0, 260)
+    windowFrame.Position = UDim2.new(0, 10, 0, 50)
+    windowFrame.Parent = screenGui
+    windowFrame.BackgroundColor3 = Color3.fromRGB(30,30,30)
 
-local frame = Instance.new("Frame")
-frame.Name = "Main"
-frame.Size = UDim2.new(0, 360, 0, 220)
-frame.Position = UDim2.new(0, 10, 0, 50)
-frame.Active = true
-frame.Parent = screenGui
+    local public = {}
+    function public:CreateTab(name, icon)
+        local tab = {}
+        tab._frame = windowFrame
+        function tab:CreateSection(sectionName)
+            -- not needed for minimal
+        end
+        function tab:CreateDropdown(config)
+            local dropdown = {}
+            local btn = Instance.new("TextButton")
+            btn.Size = UDim2.new(1, -12, 0, 28)
+            btn.Position = UDim2.new(0,6,0,40)
+            btn.Text = config.Name or "Dropdown"
+            btn.Parent = windowFrame
 
-local uiListLayout = Instance.new("UIListLayout")
-uiListLayout.Padding = UDim.new(0, 6)
-uiListLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-uiListLayout.Parent = frame
-
-local title = Instance.new("TextLabel")
-title.Size = UDim2.new(1, -12, 0, 28)
-title.Text = "Admin Stat Editor"
-title.Parent = frame
-title.TextScaled = false
-title.TextSize = 18
-title.BackgroundTransparency = 1
-
--- Dropdown for players
-local playerDrop = Instance.new("TextButton")
-playerDrop.Size = UDim2.new(1, -12, 0, 30)
-playerDrop.Text = "Select Player"
-playerDrop.Parent = frame
-
-local statDrop = Instance.new("TextButton")
-statDrop.Size = UDim2.new(1, -12, 0, 30)
-statDrop.Text = "Select Stat"
-statDrop.Parent = frame
-
-local valueBox = Instance.new("TextBox")
-valueBox.Size = UDim2.new(1, -12, 0, 30)
-valueBox.PlaceholderText = "Enter new value (number)"
-valueBox.Parent = frame
-valueBox.ClearTextOnFocus = false
-
-local applyBtn = Instance.new("TextButton")
-applyBtn.Size = UDim2.new(1, -12, 0, 34)
-applyBtn.Text = "Apply Change"
-applyBtn.Parent = frame
-
--- Small status
-local statusLabel = Instance.new("TextLabel")
-statusLabel.Size = UDim2.new(1, -12, 0, 18)
-statusLabel.Text = ""
-statusLabel.Parent = frame
-statusLabel.BackgroundTransparency = 1
-statusLabel.TextSize = 14
-
--- Helper to refresh player list
-local function refreshPlayerList()
-    local names = {}
-    for _, p in pairs(Players:GetPlayers()) do
-        table.insert(names, {name = p.Name, userId = p.UserId})
+            local options = config.Options or {}
+            function dropdown:Refresh(newOptions)
+                options = newOptions or {}
+                -- naive: update button text
+                btn.Text = (config.Name or "Dropdown") .. " (" .. (#options>0 and options[1] or "None") .. ")"
+            end
+            if config.Callback then
+                btn.Activated:Connect(function()
+                    -- show simple selection via console prompt if possible
+                    -- fallback: pick index 1
+                    local pick = options[1]
+                    config.Callback(pick)
+                end)
+            end
+            dropdown.Refresh(options)
+            return dropdown
+        end
+        function tab:CreateInput(config)
+            local input = {}
+            local box = Instance.new("TextBox")
+            box.Size = UDim2.new(1, -12, 0, 28)
+            box.Position = UDim2.new(0,6,0,80)
+            box.PlaceholderText = config.PlaceholderText or ""
+            box.Text = ""
+            box.Parent = windowFrame
+            input.Value = ""
+            box:GetPropertyChangedSignal("Text"):Connect(function()
+                input.Value = box.Text
+                if config.Callback then config.Callback(box.Text) end
+            end)
+            return input
+        end
+        function tab:CreateButton(config)
+            local btn = Instance.new("TextButton")
+            btn.Size = UDim2.new(1, -12, 0, 32)
+            btn.Position = UDim2.new(0,6,0,120)
+            btn.Text = config.Name or "Button"
+            btn.Parent = windowFrame
+            btn.Activated:Connect(function()
+                if config.Callback then config.Callback() end
+            end)
+            return btn
+        end
+        function tab:CreateDropdown_dummy() end
+        windowFrame.Name = windowFrame.Name .. "_" .. name
+        return tab
     end
-    return names
+
+    function public:Notify(opts)
+        -- brief print-based notify for the minimal module
+        print("[RayfieldNotify] ", opts.Title or "", opts.Content or "")
+    end
+
+    return public
 end
 
--- When clicking button show simple selection menu (uses a small prompt)
-playerDrop.MouseButton1Click:Connect(function()
-    local names = refreshPlayerList()
-    local optionsText = "Players:\n"
-    for i, info in ipairs(names) do
-        optionsText = optionsText .. i .. ". " .. info.name .. "\n"
-    end
-    local choice = tonumber(game:GetService("UserInputService"):GetStringAsync and game:GetService("UserInputService"):GetStringAsync(optionsText) or "1") or 1
-    local sel = names[math.clamp(choice, 1, #names)]
-    if sel then
-        playerDrop.Text = sel.name
-        playerDrop:SetAttribute("SelectedUserId", sel.userId)
-    end
-end)
-
--- For stat selection, read from local player's leaderstats if they exist.
-statDrop.MouseButton1Click:Connect(function()
-    local targetUserId = playerDrop:GetAttribute("SelectedUserId")
-    if not targetUserId then
-        statusLabel.Text = "Select a player first."
-        return
-    end
-
-    -- Try to find the target player's leaderstats locally
-    local targetPlayer = Players:GetPlayerByUserId(targetUserId)
-    if not targetPlayer then
-        statusLabel.Text = "Target player not found locally."
-        return
-    end
-
-    local leaderstats = targetPlayer:FindFirstChild("leaderstats")
-    if not leaderstats then
-        statusLabel.Text = "Target has no leaderstats available locally."
-        return
-    end
-
-    local stats = {}
-    for _, child in ipairs(leaderstats:GetChildren()) do
-        if child:IsA("IntValue") or child:IsA("NumberValue") then
-            table.insert(stats, child.Name)
-        end
-    end
-
-    if #stats == 0 then
-        statusLabel.Text = "No numeric stats found."
-        return
-    end
-
-    local optionsText = "Stats:\n"
-    for i, s in ipairs(stats) do optionsText = optionsText .. i .. ". " .. s .. "\n" end
-    local choice = tonumber(game:GetService("UserInputService"):GetStringAsync and game:GetService("UserInputService"):GetStringAsync(optionsText) or "1") or 1
-    local sel = stats[math.clamp(choice, 1, #stats)]
-    if sel then
-        statDrop.Text = sel
-        statDrop:SetAttribute("SelectedStat", sel)
-    end
-end)
-
-applyBtn.MouseButton1Click:Connect(function()
-    local targetUserId = playerDrop:GetAttribute("SelectedUserId")
-    local statName = statDrop:GetAttribute("SelectedStat")
-    local newVal = valueBox.Text
-
-    if not targetUserId or not statName or newVal == "" then
-        statusLabel.Text = "Select player, stat, and enter a value."
-        return
-    end
-
-    -- Send request to server. Server will validate requester is admin.
-    statEditorEvent:FireServer(tonumber(targetUserId), tostring(statName), tonumber(newVal))
-    statusLabel.Text = "Request sent. If you're an admin, the change will apply."
-end)
-
--- Optional: hide UI for non-admins visually (we don't know admin list client-side)
--- You can keep it visible for testing; server will refuse unauthorized requests.
+return Ray
